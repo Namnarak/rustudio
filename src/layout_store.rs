@@ -436,6 +436,9 @@ pub struct Saver {
     written: Instant,
     /// The last un-maximized, windowed geometry (what to restore to).
     normal: Option<WindowGeom>,
+    /// No saved window (first run): maximize once, after the first frame. A maximized
+    /// hint at window creation is ignored by some window managers.
+    maximize_pending: bool,
 }
 
 impl Saver {
@@ -444,12 +447,16 @@ impl Saver {
             last: loaded.and_then(|l| serde_json::to_string_pretty(l).ok()),
             written: Instant::now().checked_sub(SAVE_EVERY).unwrap_or_else(Instant::now),
             normal: loaded.and_then(|l| l.window),
+            maximize_pending: loaded.is_none_or(|l| l.window.is_none()),
         }
     }
 
     /// Call every frame. A change is written at most every SAVE_EVERY; one
     /// that has to wait asks for a frame then (egui only redraws on input).
     pub fn tick(&mut self, ctx: &egui::Context, dock: &DockState<Tab>, panels: &Panels, ed: &Editor) {
+        if std::mem::take(&mut self.maximize_pending) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        }
         self.track_window(ctx);
         let since = self.written.elapsed();
         if since < SAVE_EVERY {
